@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+*.local
+!.env.example
+uploads/
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+*.crx
+*.pem
+config.bat

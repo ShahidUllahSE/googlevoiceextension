@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GV SMS Campaign</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header>
+        <h1>GV SMS</h1>
+        <p class="subtitle">Bulk SMS from CSV</p>
+      </header>
+
+      <section class="card">
+        <p id="status-text">Checking status...</p>
+        <div class="actions">
+          <button id="open-dashboard" class="btn primary">Open Dashboard</button>
+          <button id="open-voice" class="btn secondary">Open Google Voice</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

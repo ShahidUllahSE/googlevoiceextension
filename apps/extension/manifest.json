@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Google Voice SMS Campaign",
+  "version": "1.0.0",
+  "description": "Send templated SMS campaigns from CSV via Google Voice",
+  "permissions": ["storage", "tabs", "scripting", "alarms"],
+  "host_permissions": [
+    "https://voice.google.com/*",
+    "http://127.0.0.1:3001/*",
+    "http://localhost:3001/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "GV SMS Campaign",
+    "default_popup": "src/popup/index.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://voice.google.com/*"],
+      "js": ["src/content/google-voice-page.ts"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://voice.google.com/*"],
+      "js": ["src/content/google-voice.ts"],
+      "run_at": "document_start"
+    }
+  ],
+  "icons": {
+    "16": "public/icons/icon16.png",
+    "48": "public/icons/icon48.png",
+    "128": "public/icons/icon128.png"
+  }
+}
