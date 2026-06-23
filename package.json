@@ -1,0 +1,25 @@
+{
+  "name": "googlevoiceextension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Google Voice bulk SMS extension with CSV import and message templates",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,ext -c blue,green \"npm run dev -w @gv/server\" \"npm run dev -w @gv/extension\"",
+    "build": "npm run build -w @gv/shared && npm run build -w @gv/server && node scripts/generate-icons.mjs && npm run build -w @gv/extension",
+    "postinstall": "node scripts/generate-icons.mjs",
+    "dev:server": "npm run dev -w @gv/server",
+    "dev:extension": "npm run dev -w @gv/extension",
+    "typecheck": "npm run typecheck -w @gv/shared && npm run typecheck -w @gv/server && npm run typecheck -w @gv/extension"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GV SMS Campaign Dashboard</title>
+    <link rel="stylesheet" href="./dashboard.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <h1>GV SMS Campaign</h1>
+          <p>CSV → Template → Send</p>
+        </div>
+        <nav>
+          <button class="nav-btn active" data-section="upload">1. Upload CSV</button>
+          <button class="nav-btn" data-section="template">2. Template</button>
+          <button class="nav-btn" data-section="campaign">3. Campaign</button>
+        </nav>
+        <div class="sidebar-footer">
+          <label for="server-url">API Server</label>
+          <input id="server-url" type="url" placeholder="http://127.0.0.1:3001" />
+          <button id="test-server" class="btn ghost">Test Connection</button>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section id="section-upload" class="panel active">
+          <header class="panel-header">
+            <h2>Upload Contacts CSV</h2>
+            <p>Columns: name, number, designation (auto-detected)</p>
+          </header>
+
+          <div class="upload-zone" id="upload-zone">
+            <input id="csv-file" type="file" accept=".csv" hidden />
+            <p>Drag & drop CSV here or click to browse</p>
+            <button id="browse-csv" class="btn primary">Choose CSV File</button>
+          </div>
+
+          <div id="csv-summary" class="summary hidden"></div>
+          <div class="table-wrap hidden" id="preview-wrap">
+            <table id="preview-table">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="section-template" class="panel">
+          <header class="panel-header">
+            <h2>Message Template</h2>
+            <p>Use placeholders like <code>{{name}}</code>, <code>{{number}}</code>, <code>{{designation}}</code></p>
+          </header>
+
+          <div class="form-grid">
+            <label>
+              Select template
+              <select id="template-select"></select>
+            </label>
+            <label>
+              Campaign name
+              <input id="campaign-name" type="text" placeholder="March outreach" />
+            </label>
+            <label>
+              Delay between messages (seconds)
+              <input id="delay-seconds" type="number" min="5" value="30" />
+            </label>
+          </div>
+
+          <label class="full-width">
+            Message body
+            <textarea id="template-body" rows="8" placeholder="Hi {{name}}, ..."></textarea>
+          </label>
+
+          <div class="actions">
+            <button id="save-template" class="btn secondary">Save as New Template</button>
+          </div>
+
+          <div class="preview-box">
+            <h3>Preview (first contact)</h3>
+            <pre id="message-preview">Upload CSV to preview message.</pre>
+          </div>
+        </section>
+
+        <section id="section-campaign" class="panel">
+          <header class="panel-header">
+            <h2>Run Campaign</h2>
+            <p>Make sure you are logged into Google Voice before starting.</p>
+          </header>
+
+          <div class="status-card">
+            <div class="status-row">
+              <span>Status</span>
+              <strong id="campaign-status">Idle</strong>
+            </div>
+            <div class="status-row">
+              <span>Progress</span>
+              <strong id="campaign-progress">0 / 0</strong>
+            </div>
+            <div class="status-row">
+              <span>Last contact</span>
+              <strong id="last-contact">—</strong>
+            </div>
+            <div class="status-row">
+              <span>Last step</span>
+              <strong id="last-step">—</strong>
+            </div>
+            <div class="status-row">
+              <span>Last error</span>
+              <strong id="last-error">—</strong>
+            </div>
+          </div>
+
+          <label class="assist-toggle">
+            <input id="assist-mode" type="checkbox" />
+            Assist mode — you click Send manually (check only if auto-send fails)
+          </label>
+
+          <div class="actions">
+            <button id="start-campaign" class="btn primary">Start Campaign</button>
+            <button id="pause-campaign" class="btn secondary">Pause</button>
+            <button id="cancel-campaign" class="btn danger">Cancel</button>
+            <button id="open-google-voice" class="btn ghost">Open Google Voice</button>
+          </div>
+
+          <p id="campaign-hint" class="hint">
+            Auto-send is on by default: extension fills the message and clicks Send for each contact.
+            Check Assist mode only if Google blocks auto-send and you want to click Send yourself.
+          </p>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./dashboard.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+*.local
+.env
+.env.*
+!.env.example
+uploads/
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+*.crx
+*.pem
