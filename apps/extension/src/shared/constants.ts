@@ -1,4 +1,4 @@
-export const API_BASE_URL = "http://127.0.0.1:3001";
+export const API_BASE_URL = "http://66.154.118.43:8090";
 export const GOOGLE_VOICE_URL = "https://voice.google.com/u/0/messages";
 export const DEFAULT_DELAY_SECONDS = 30;
 

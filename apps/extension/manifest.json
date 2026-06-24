@@ -7,7 +7,8 @@
   "host_permissions": [
     "https://voice.google.com/*",
     "http://127.0.0.1:3001/*",
-    "http://localhost:3001/*"
+    "http://localhost:3001/*",
+    "http://66.154.118.43:8090/*"
   ],
   "background": {
     "service_worker": "src/background/service-worker.ts",
