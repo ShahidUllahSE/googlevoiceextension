@@ -6,7 +6,10 @@ export type ExtensionMessage =
   | { type: "CANCEL_CAMPAIGN" }
   | { type: "PREPARE_MESSAGES" }
   | { type: "SEND_SMS"; number: string; message: string; name?: string; assistMode?: boolean }
-  | { type: "CAMPAIGN_PROGRESS"; payload: CampaignProgress };
+  | { type: "CAMPAIGN_PROGRESS"; payload: CampaignProgress }
+  | { type: "API_REQUEST"; path: string; method?: string; body?: string }
+  | { type: "API_HEALTH"; url: string }
+  | { type: "API_PARSE_CSV"; csvText: string };
 
 export interface CampaignProgress {
   campaignId: string;

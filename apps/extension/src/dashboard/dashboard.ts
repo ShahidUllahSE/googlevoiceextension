@@ -1,5 +1,5 @@
 import { renderTemplate, type Contact, type MessageTemplate } from "@gv/shared";
-import { apiRequest, uploadCsvFile } from "../shared/api.js";
+import { apiRequest, fetchServerHealth, uploadCsvFile } from "../shared/api.js";
 import { API_BASE_URL, GOOGLE_VOICE_URL } from "../shared/constants.js";
 import type { CampaignProgress } from "../shared/messaging.js";
 import { sendRuntimeMessage } from "../shared/messaging.js";
@@ -273,10 +273,23 @@ document.getElementById("open-google-voice")!.addEventListener("click", () => {
 });
 
 document.getElementById("test-server")!.addEventListener("click", async () => {
-  const url = serverUrlInput.value.trim() || API_BASE_URL;
-  await chrome.storage.local.set({ gv_serverUrl: url });
-  await fetch(`${url}/health`);
-  alert("Server connection OK");
+  const url = serverUrlInput.value.trim();
+  if (!url) {
+    alert("Enter your API server URL first (e.g. http://66.154.118.43:8090)");
+    return;
+  }
+
+  try {
+    await chrome.storage.local.set({ gv_serverUrl: url });
+    await fetchServerHealth(url);
+    await loadTemplates();
+    csvSummary.classList.remove("hidden");
+    csvSummary.textContent = `Connected to ${url}`;
+    alert("Server connection OK");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Connection failed";
+    alert(`Could not reach server: ${message}\n\nCheck URL, VPS firewall (port 8090), and reload the extension.`);
+  }
 });
 
 chrome.runtime.onMessage.addListener((message) => {
@@ -295,16 +308,22 @@ chrome.runtime.onMessage.addListener((message) => {
 
 async function init(): Promise<void> {
   const stored = await chrome.storage.local.get("gv_serverUrl");
-  serverUrlInput.value = (stored.gv_serverUrl as string | undefined) ?? API_BASE_URL;
+  let serverUrl = (stored.gv_serverUrl as string | undefined) ?? API_BASE_URL;
+  if (serverUrl.includes("127.0.0.1") || serverUrl.includes("localhost:3001")) {
+    serverUrl = API_BASE_URL;
+    await chrome.storage.local.set({ gv_serverUrl: serverUrl });
+  }
+  serverUrlInput.value = serverUrl;
 
   try {
     await loadTemplates();
   } catch (error) {
     csvSummary.classList.remove("hidden");
+    const server = serverUrlInput.value.trim() || API_BASE_URL;
     csvSummary.textContent =
       error instanceof Error
-        ? `Server not reachable: ${error.message}. Run npm run dev:server`
-        : "Server not reachable.";
+        ? `Server not reachable at ${server}: ${error.message}. Set your VPS URL in the sidebar and click Test Connection.`
+        : "Server not reachable. Set API Server URL and click Test Connection.";
   }
 }
 

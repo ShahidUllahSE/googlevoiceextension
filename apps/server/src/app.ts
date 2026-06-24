@@ -1,6 +1,5 @@
 import cors from "cors";
 import express from "express";
-import { config } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { campaignsRouter } from "./routes/campaigns.routes.js";
 import { csvRouter } from "./routes/csv.routes.js";
@@ -11,7 +10,7 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: config.corsOrigin,
+      origin: true,
     }),
   );
   app.use(express.json({ limit: "2mb" }));

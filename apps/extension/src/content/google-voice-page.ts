@@ -158,6 +158,61 @@
     }
   }
 
+  function findBoundMessageControl(
+    field: MessageField,
+  ): HTMLInputElement | HTMLTextAreaElement | null {
+    const root = field as HTMLElement;
+    const container =
+      root.closest(
+        "[class*='message-entry'], [class*='message-input'], [class*='compose'], gv-text-message-input",
+      ) ?? root.parentElement;
+    if (!container) {
+      return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+        ? field
+        : null;
+    }
+
+    for (const element of container.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>(
+      "textarea, input",
+    )) {
+      const label = labelOf(element);
+      if (label.includes("to")) continue;
+      if (label.includes("type a message") || element === field) return element;
+    }
+
+    return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null;
+  }
+
+  /** After DOM typing — nudge Angular so the Send icon enables (compose box only). */
+  async function wakeSendButtonState(field: MessageField, value: string): Promise<void> {
+    const control = findBoundMessageControl(field);
+    const element = field as HTMLElement;
+    element.focus();
+    element.click();
+    await sleep(100);
+
+    if (control) {
+      setNativeValue(control, `${value} `);
+      await sleep(50);
+      setNativeValue(control, value);
+    }
+
+    element.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        composed: true,
+        inputType: "insertText",
+        data: value,
+      }),
+    );
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  async function typeMessageForSend(field: MessageField, value: string): Promise<void> {
+    await typeIntoField(field, value);
+    await wakeSendButtonState(field, value);
+  }
+
   function click(element: HTMLElement): void {
     element.scrollIntoView({ block: "center" });
     element.focus();
@@ -166,6 +221,252 @@
     element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
     element.click();
+  }
+
+  function formatPhoneForToField(number: string): string {
+    const digits = normalizeDigits(number);
+    if (digits.length === 10) {
+      return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    }
+    if (digits.length === 11 && digits.startsWith("1")) {
+      const local = digits.slice(1);
+      return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
+    }
+    return number.trim();
+  }
+
+  function findToField(): HTMLInputElement | HTMLTextAreaElement | null {
+    const main = getMainPanel();
+    const selectors = [
+      'input[placeholder*="Type a name or phone number" i]',
+      'input[placeholder*="name or phone number" i]',
+      'input[aria-label="To:"]',
+      'textarea[aria-label="To:"]',
+    ];
+
+    for (const selector of selectors) {
+      const element = main.querySelector<HTMLElement>(selector);
+      if (element && isVisible(element)) {
+        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+          return element;
+        }
+      }
+    }
+
+    return findField(["to"], main);
+  }
+
+  async function closeComposeIfOpen(): Promise<void> {
+    for (const selector of [
+      'button[aria-label="Close"]',
+      'button[aria-label="Back"]',
+      'button[aria-label="Cancel"]',
+    ]) {
+      const button = document.querySelector<HTMLElement>(selector);
+      if (button && isVisible(button)) {
+        click(button);
+        await sleep(800);
+        return;
+      }
+    }
+  }
+
+  function getToInputDigits(toField: HTMLInputElement | HTMLTextAreaElement): string {
+    return normalizeDigits(getFieldText(toField));
+  }
+
+  function hasRecipientChip(digits: string): boolean {
+    const toField = findToField();
+    const roots = new Set<ParentNode>();
+    if (toField?.parentElement) roots.add(toField.parentElement);
+    const compose = toField?.closest("[class*='compose'], [class*='recipient'], [class*='new-message']");
+    if (compose) roots.add(compose);
+
+    for (const root of roots) {
+      for (const element of root.querySelectorAll<HTMLElement>(
+        "mat-chip, [class*='chip'], [class*='recipient']",
+      )) {
+        if (!isVisible(element)) continue;
+        if (normalizeDigits(element.textContent ?? "").includes(digits)) return true;
+      }
+    }
+    return false;
+  }
+
+  function isSuggestedPanelVisible(toField: HTMLInputElement | HTMLTextAreaElement): boolean {
+    const toRect = toField.getBoundingClientRect();
+    for (const element of document.querySelectorAll<HTMLElement>(
+      "[class*='suggested'], [aria-label*='Suggested' i]",
+    )) {
+      if (!isVisible(element)) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.left > toRect.right - 40 && rect.width > 80) return true;
+    }
+    return false;
+  }
+
+  /** True when the number left the raw To input and the recipient is locked in. */
+  function isRecipientConfirmed(
+    number: string,
+    toField: HTMLInputElement | HTMLTextAreaElement,
+  ): boolean {
+    const digits = normalizeDigits(number).slice(-10);
+    if (digits.length < 10) return false;
+
+    if (hasRecipientChip(digits)) return true;
+
+    const inputDigits = getToInputDigits(toField);
+    const inputStillHasNumber = inputDigits.length >= 10 && inputDigits.includes(digits);
+
+    // Raw phone number still sitting in the To input = not confirmed yet.
+    if (inputStillHasNumber) return false;
+
+    // Input cleared and the SUGGESTED picker closed = recipient was selected.
+    if (!isSuggestedPanelVisible(toField)) return true;
+
+    return false;
+  }
+
+  function getAutocompletePanelOptions(): HTMLElement[] {
+    for (const panel of document.querySelectorAll<HTMLElement>(
+      "mat-autocomplete-panel, .mat-autocomplete-panel, .cdk-overlay-pane [role='listbox']",
+    )) {
+      if (!isVisible(panel)) continue;
+      const options = [...panel.querySelectorAll<HTMLElement>("[role='option'], mat-option")].filter(
+        isVisible,
+      );
+      if (options.length > 0) return options;
+    }
+    return [];
+  }
+
+  function getToAutocompleteOptions(
+    toField: HTMLInputElement | HTMLTextAreaElement,
+  ): HTMLElement[] {
+    const panelOptions = getAutocompletePanelOptions();
+    if (panelOptions.length > 0) return panelOptions;
+
+    const toBottom = toField.getBoundingClientRect().bottom;
+    return [...document.querySelectorAll<HTMLElement>('[role="option"], mat-option')].filter(
+      (option) => {
+        if (!isVisible(option)) return false;
+        const rect = option.getBoundingClientRect();
+        return rect.top >= toBottom - 24 && rect.top <= toBottom + 320;
+      },
+    );
+  }
+
+  function getMatchingRecipientOptions(
+    number: string,
+    toField: HTMLInputElement | HTMLTextAreaElement,
+  ): HTMLElement[] {
+    const digits = normalizeDigits(number).slice(-10);
+    return getToAutocompleteOptions(toField).filter((option) => {
+      const label = labelOf(option);
+      if (label.includes("call") && !normalizeDigits(label).includes(digits)) return false;
+      return normalizeDigits(label).includes(digits);
+    });
+  }
+
+  function clickAutocompleteOption(option: HTMLElement): void {
+    const target =
+      option.closest<HTMLElement>("mat-option") ??
+      option.querySelector<HTMLElement>(".mat-option-text") ??
+      option;
+    click(target);
+  }
+
+  async function pressKeyOnToField(
+    toField: HTMLInputElement | HTMLTextAreaElement,
+    key: string,
+    code: string,
+    keyCode: number,
+  ): Promise<void> {
+    toField.focus();
+    await sleep(150);
+    const init: KeyboardEventInit = {
+      key,
+      code,
+      keyCode,
+      which: keyCode,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    };
+    for (const type of ["keydown", "keypress", "keyup"] as const) {
+      toField.dispatchEvent(new KeyboardEvent(type, init));
+    }
+  }
+
+  async function confirmRecipientInToField(
+    number: string,
+    toField: HTMLInputElement | HTMLTextAreaElement,
+  ): Promise<void> {
+    if (isRecipientConfirmed(number, toField)) return;
+
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      if (getMatchingRecipientOptions(number, toField).length > 0) break;
+      await sleep(300);
+    }
+
+    for (const option of getMatchingRecipientOptions(number, toField)) {
+      clickAutocompleteOption(option);
+      await sleep(1800);
+      if (isRecipientConfirmed(number, toField)) return;
+    }
+
+    toField.focus();
+    await pressKeyOnToField(toField, "ArrowDown", "ArrowDown", 40);
+    await sleep(400);
+    await pressKeyOnToField(toField, "Enter", "Enter", 13);
+    await sleep(1800);
+    if (isRecipientConfirmed(number, toField)) return;
+
+    const fallback = getToAutocompleteOptions(toField).find(
+      (option) => !labelOf(option).includes("call"),
+    );
+    if (fallback) {
+      clickAutocompleteOption(fallback);
+      await sleep(1800);
+      if (isRecipientConfirmed(number, toField)) return;
+    }
+
+    await pressKeyOnToField(toField, "Enter", "Enter", 13);
+    await sleep(1200);
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      if (isRecipientConfirmed(number, toField)) return;
+      await sleep(400);
+    }
+
+    throw new Error(
+      `Recipient ${formatPhoneForToField(number)} was not confirmed in the To field.`,
+    );
+  }
+
+  function isMessageStillInCompose(message: string): boolean {
+    const field = getMessageField();
+    if (!field) return false;
+    const marker = message.trim().slice(0, Math.min(20, message.trim().length));
+    if (marker.length < 3) return getFieldText(field).length > 0;
+    return getFieldText(field).includes(marker);
+  }
+
+  async function openNewMessageCompose(): Promise<void> {
+    await closeComposeIfOpen();
+
+    const newMessageButton = findNewMessageButton();
+    if (!newMessageButton) {
+      throw new Error('"Send new message" button not found on Messages tab.');
+    }
+
+    click(newMessageButton);
+    await sleep(2500);
+
+    const toField = findToField();
+    if (!toField) {
+      throw new Error('"To:" field not found after clicking Send new message.');
+    }
   }
 
   function formatPhone(number: string): string {
@@ -381,9 +682,16 @@
     throw new Error("Send button not found near message box.");
   }
 
+  function clickSendButton(button: HTMLElement): void {
+    const touchTarget = button.querySelector<HTMLElement>(
+      ".mat-button-touch-target, .mat-mdc-button-touch-target",
+    );
+    click(touchTarget ?? button);
+  }
+
   async function clickSendMessage(field: MessageField): Promise<void> {
     const button = await waitForSendButton(field);
-    click(button);
+    clickSendButton(button);
   }
 
   async function submitMessage(
@@ -396,7 +704,27 @@
     field.focus();
     await sleep(400);
 
-    await clickSendMessage(field);
+    try {
+      await clickSendMessage(field);
+      await waitForMessageSent(message, baselineChat, 10_000);
+      return;
+    } catch {
+      // Fallback: Enter in message box.
+    }
+
+    const enterInit: KeyboardEventInit = {
+      key: "Enter",
+      code: "Enter",
+      keyCode: 13,
+      which: 13,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    };
+    for (const type of ["keydown", "keypress", "keyup"] as const) {
+      field.dispatchEvent(new KeyboardEvent(type, enterInit));
+    }
+
     await waitForMessageSent(message, baselineChat, 15_000);
   }
 
@@ -409,7 +737,7 @@
     const baselineChat = getChatHistoryText();
     if (isMessageSentInChat(message, baselineChat)) return;
 
-    await typeIntoField(messageField, message);
+    await typeMessageForSend(messageField, message);
     await sleep(800);
 
     if (assistMode) {
@@ -425,38 +753,21 @@
     message: string,
     assistMode: boolean,
   ): Promise<void> {
-    const formatted = formatPhone(number);
-    const newMessageButton = findNewMessageButton();
+    await openNewMessageCompose();
 
-    if (!newMessageButton) {
-      throw new Error('"Send new message" button not found on Messages tab.');
-    }
-
-    click(newMessageButton);
-    await sleep(3000);
-
-    const toField = findField(["to"]);
+    const toField = findToField();
     if (!toField) {
       throw new Error('"To:" field not found after clicking Send new message.');
     }
 
-    await typeIntoField(toField, formatted);
+    await typeIntoField(toField, formatPhoneForToField(number));
     await sleep(2000);
+    toField.focus();
+    await confirmRecipientInToField(number, toField);
 
-    const options = [...document.querySelectorAll<HTMLElement>('[role="option"], mat-option')].filter(
-      isVisible,
-    );
-    const recipient =
-      options.find((option) => !labelOf(option).includes("call")) ?? options[0];
-
-    if (recipient) {
-      click(recipient);
-      await sleep(2500);
-    } else {
-      toField.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-      );
-      await sleep(2500);
+    const messageField = getMessageField();
+    if (!messageField) {
+      throw new Error("Message compose box not ready after selecting recipient.");
     }
 
     await fillAndSendReply(message, assistMode);
@@ -465,18 +776,17 @@
   async function sendSms(payload: Payload): Promise<{ sent: boolean }> {
     const number = String(payload.number ?? "");
     const message = String(payload.message ?? "");
-    const name = String(payload.name ?? "");
     const assistMode = payload.assistMode === true;
 
     if (!window.location.pathname.includes("/messages")) {
       throw new Error("Open Google Voice Messages tab before starting campaign.");
     }
 
-    const hasThread = await openThreadForNumber(number, name || undefined);
-    if (hasThread) {
-      await fillAndSendReply(message, assistMode);
-    } else {
-      await sendNewMessage(number, message, assistMode);
+    // Always compose a new message per CSV row — never reuse whichever chat is open.
+    await sendNewMessage(number, message, assistMode);
+
+    if (isMessageStillInCompose(message)) {
+      throw new Error("SMS was NOT sent — message still in the compose box.");
     }
 
     return { sent: true };

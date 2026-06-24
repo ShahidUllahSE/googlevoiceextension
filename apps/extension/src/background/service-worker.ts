@@ -1,5 +1,5 @@
 import type { Contact } from "@gv/shared";
-import { apiRequest } from "../shared/api.js";
+import { apiRequestDirect } from "../shared/api.js";
 import {
   GOOGLE_VOICE_URL,
   STORAGE_KEYS,
@@ -189,7 +189,7 @@ async function runCampaignStep(): Promise<void> {
 
     let next: NextMessagePayload;
     try {
-      next = await apiRequest<NextMessagePayload>(`/api/campaigns/${campaignId}/next`);
+      next = await apiRequestDirect<NextMessagePayload>(`/api/campaigns/${campaignId}/next`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message.includes("still sending")) {
@@ -259,7 +259,7 @@ async function runCampaignStep(): Promise<void> {
         throw new Error(result?.error ?? "Failed to send SMS.");
       }
 
-      await apiRequest(`/api/campaigns/${campaignId}/result`, {
+      await apiRequestDirect(`/api/campaigns/${campaignId}/result`, {
         method: "POST",
         body: JSON.stringify({
           contactId: contact.id,
@@ -279,7 +279,7 @@ async function runCampaignStep(): Promise<void> {
       const sendError =
         error instanceof Error ? error.message : "Unknown send error";
 
-      await apiRequest(`/api/campaigns/${campaignId}/result`, {
+      await apiRequestDirect(`/api/campaigns/${campaignId}/result`, {
         method: "POST",
         body: JSON.stringify({
           contactId: contact.id,
@@ -338,7 +338,7 @@ async function startCampaign(campaignId: string): Promise<void> {
 
   try {
     await clearRunnerState();
-    await apiRequest(`/api/campaigns/${campaignId}/start`, { method: "POST" });
+    await apiRequestDirect(`/api/campaigns/${campaignId}/start`, { method: "POST" });
 
     const tab = await getGoogleVoiceTab();
     if (!tab.id) {
@@ -356,7 +356,7 @@ async function startCampaign(campaignId: string): Promise<void> {
 
     await prepareMessagesTab(tab.id);
 
-    const info = await apiRequest<{ contacts: { length: number } }>(
+    const info = await apiRequestDirect<{ contacts: { length: number } }>(
       `/api/campaigns/${campaignId}`,
     );
 
@@ -420,13 +420,41 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
         case "CANCEL_CAMPAIGN": {
           const state = await getRunnerState();
           if (state) {
-            await apiRequest(`/api/campaigns/${state.campaignId}/cancel`, {
+            await apiRequestDirect(`/api/campaigns/${state.campaignId}/cancel`, {
               method: "POST",
             });
           }
           await clearRunnerState();
           isProcessing = false;
           sendResponse({ success: true });
+          break;
+        }
+
+        case "API_HEALTH": {
+          const url = message.url.replace(/\/$/, "");
+          const response = await fetch(`${url}/health`);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          sendResponse({ success: true, data: await response.json() });
+          break;
+        }
+
+        case "API_REQUEST": {
+          const data = await apiRequestDirect(message.path, {
+            method: message.method ?? "GET",
+            body: message.body,
+          });
+          sendResponse({ success: true, data });
+          break;
+        }
+
+        case "API_PARSE_CSV": {
+          const data = await apiRequestDirect("/api/csv/parse", {
+            method: "POST",
+            body: JSON.stringify({ csvText: message.csvText }),
+          });
+          sendResponse({ success: true, data });
           break;
         }
 
